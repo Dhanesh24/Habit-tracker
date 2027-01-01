@@ -97,7 +97,7 @@ export default function Habits({ habits, logs, reload, setError }: PageProps) {
     <>
       <header><h1>Habits</h1><button className="primary" onClick={() => setForm(createBlankHabit())}>+ Add habit</button></header>
       <div className="split row g-3">
-        <div className="col-12 col-md-6">
+        <div className="habit-list-column col-12 col-md-6">
           <div className="card">
             {displayHabits.map(habit => (
               <div className={`habit-row${draggingId === habit.id ? ' is-dragging' : ''}`} data-habit-id={habit.id} key={habit.id}>
@@ -119,7 +119,7 @@ export default function Habits({ habits, logs, reload, setError }: PageProps) {
             {!habits.length && <p>No habits yet.</p>}
           </div>
         </div>
-        <div className="col-12 col-md-6">
+        <div className="habit-form-column col-12 col-md-6">
           <form className="card" onSubmit={submit}>
             <h2>{form.id ? 'Edit habit' : 'New habit'}</h2>
           <label>Name<input required maxLength={80} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} /></label>
