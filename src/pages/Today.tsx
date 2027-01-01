@@ -35,6 +35,13 @@ export default function Today({ habits, logs, setLogs, setError }: PageProps) {
     day: 'numeric',
     month: 'long',
   })
+  const compactDate = new Date(date + 'T00:00').toLocaleDateString('en-GB', {
+    weekday: 'long',
+    month: 'short',
+  })
+  const weekStart = offsetDate(date, -((new Date(date + 'T00:00').getDay() + 6) % 7))
+  const weekDates = Array.from({ length: 7 }, (_, index) => offsetDate(weekStart, index))
+  const todayDate = dateKey(new Date())
   const bedtimeHabit = habits.find(habit => habit.sleep_role === 'bed')
   const wakeUpHabit = habits.find(habit => habit.sleep_role === 'wake')
   const bedtimeMinutes = bedtimeHabit ? logs[logKey(bedtimeHabit, offsetDate(date, -1))] : undefined
@@ -117,7 +124,35 @@ export default function Today({ habits, logs, setLogs, setError }: PageProps) {
 
   return (
     <>
-      <header><h1>{formattedDate}</h1><input type="date" aria-label="Date" value={date} max={dateKey(new Date())} onChange={event => event.target.value && setDate(event.target.value)} /></header>
+      <header className="today-header">
+        <h1><span className="today-date-desktop">{formattedDate}</span><span className="today-date-mobile">{compactDate}</span></h1>
+        <input className="today-date-input" type="date" aria-label="Date" value={date} max={todayDate} onChange={event => event.target.value && setDate(event.target.value)} />
+        <label className="today-mobile-date-picker" aria-label="Choose date">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="3.5" y="5" width="17" height="16" rx="2" />
+            <path d="M7.5 3v4M16.5 3v4M3.5 9.5h17" />
+          </svg>
+          <input type="date" aria-label="Choose date" value={date} max={todayDate} onChange={event => event.target.value && setDate(event.target.value)} />
+        </label>
+      </header>
+      <div className="today-week-picker" role="group" aria-label="Choose a day">
+        {weekDates.map(day => {
+          const dayDate = new Date(day + 'T00:00')
+          return (
+            <button
+              type="button"
+              key={day}
+              className={`today-week-day${day === date ? ' is-selected' : ''}`}
+              aria-pressed={day === date}
+              disabled={day > todayDate}
+              onClick={() => setDate(day)}
+            >
+              <strong>{dayDate.getDate()}</strong>
+              <span>{dayDate.toLocaleDateString('en-GB', { weekday: 'short' })}</span>
+            </button>
+          )
+        })}
+      </div>
       <div className="today-stats stats row row-cols-1 row-cols-md-3 g-3">
         <div className="col">
           <section className="stat-card">

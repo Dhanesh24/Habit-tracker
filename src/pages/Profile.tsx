@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 
@@ -42,11 +42,56 @@ const initialDisplayName = (user: User) => {
 const initialsFor = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'U'
 
+const avatarUrlFor = (user: User) => {
+  const url = user.user_metadata.avatar_url ?? user.user_metadata.picture
+  return typeof url === 'string' && url.trim() ? url.trim() : ''
+}
+
 export default function Profile({ user, onSaved, onCancel }: Props) {
   const [name, setName] = useState(() => initialDisplayName(user))
+  const [avatarUrl, setAvatarUrl] = useState(() => avatarUrlFor(user))
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [removeAvatar, setRemoveAvatar] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [objectUrl, setObjectUrl] = useState('')
+
+  useEffect(() => () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl)
+  }, [objectUrl])
+
+  const choosePhoto = (file: File | undefined) => {
+    if (!file) return
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    if (!allowedTypes.includes(file.type)) {
+      setError('Choose an image file.')
+      return
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setError('The photo must be smaller than 5 MB.')
+      return
+    }
+    setError('')
+    setMessage('')
+    setSelectedFile(file)
+    setRemoveAvatar(false)
+    setObjectUrl(currentUrl => {
+      if (currentUrl) URL.revokeObjectURL(currentUrl)
+      return URL.createObjectURL(file)
+    })
+  }
+
+  const removePhoto = () => {
+    setSelectedFile(null)
+    setAvatarUrl('')
+    setRemoveAvatar(true)
+    setObjectUrl('')
+    if (fileInputRef.current) fileInputRef.current.value = ''
+    setError('')
+    setMessage('')
+  }
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -60,8 +105,26 @@ export default function Profile({ user, onSaved, onCancel }: Props) {
     setError('')
     setMessage('')
     try {
+      let nextAvatarUrl = removeAvatar ? '' : avatarUrl
+
+      if (selectedFile) {
+        const extension = selectedFile.name.split('.').pop()?.toLowerCase() || 'jpg'
+        const path = `${user.id}/avatar.${extension}`
+        const { error: uploadError } = await supabase.storage
+          .from('avatars')
+          .upload(path, selectedFile, { cacheControl: '3600', upsert: true, contentType: selectedFile.type })
+        if (uploadError) {
+          setError(uploadError.message)
+          return
+        }
+        const { data: publicUrl } = supabase.storage.from('avatars').getPublicUrl(path)
+        nextAvatarUrl = `${publicUrl.publicUrl}?t=${Date.now()}`
+      } else if (removeAvatar) {
+        await supabase.storage.from('avatars').remove([`${user.id}/avatar.jpg`, `${user.id}/avatar.jpeg`, `${user.id}/avatar.png`, `${user.id}/avatar.webp`, `${user.id}/avatar.gif`])
+      }
+
       const { data, error: updateError } = await supabase.auth.updateUser({
-        data: { ...user.user_metadata, full_name: displayName },
+        data: { ...user.user_metadata, full_name: displayName, avatar_url: nextAvatarUrl },
       })
       if (updateError) {
         setError(updateError.message)
@@ -96,7 +159,13 @@ export default function Profile({ user, onSaved, onCancel }: Props) {
 
       <div className="profile-page-grid">
         <section className="profile-overview card" aria-label="Profile overview">
-          <div className="profile-avatar-large" aria-hidden="true">{initialsFor(name.trim() || initialDisplayName(user))}</div>
+          <div className="profile-avatar-large" aria-label="Profile photo">
+            {(objectUrl || avatarUrl) ? (
+              <img src={objectUrl || avatarUrl} alt="" />
+            ) : (
+              <span aria-hidden="true">{initialsFor(name.trim() || initialDisplayName(user))}</span>
+            )}
+          </div>
           <h2>{name.trim() || initialDisplayName(user)}</h2>
           <p className="profile-overview-email">{user.email || 'No email address'}</p>
           <span className="profile-account-badge">
@@ -118,6 +187,31 @@ export default function Profile({ user, onSaved, onCancel }: Props) {
               <p>Update how your name appears in the sidebar.</p>
             </div>
           </div>
+
+          <label className="profile-field profile-photo-field">
+            <span className="profile-field-label">Profile photo</span>
+            <span className="profile-photo-row">
+              <span className="profile-photo-preview">
+                {(objectUrl || avatarUrl) ? <img src={objectUrl || avatarUrl} alt="" /> : <span>{initialsFor(name.trim() || initialDisplayName(user))}</span>}
+              </span>
+              <span className="profile-photo-actions">
+                <input
+                  ref={fileInputRef}
+                  className="profile-file-input"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={event => choosePhoto(event.target.files?.[0])}
+                />
+                <button type="button" className="profile-photo-button" onClick={() => fileInputRef.current?.click()} disabled={saving}>
+                  {avatarUrl || objectUrl ? 'Change photo' : 'Upload photo'}
+                </button>
+                {(avatarUrl || objectUrl) && (
+                  <button type="button" className="profile-photo-remove" onClick={removePhoto} disabled={saving}>Remove</button>
+                )}
+              </span>
+            </span>
+            <small>JPG, PNG, WebP or GIF. Maximum 5 MB.</small>
+          </label>
 
           <label className="profile-field">
             <span className="profile-field-label">Display name</span>

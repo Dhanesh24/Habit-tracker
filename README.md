@@ -6,6 +6,7 @@
 4. Supabase > Authentication > URL Configuration: set the Site URL and redirect URLs (`http://localhost:5173`, later your live address).
 5. Google login: create a Web OAuth client in Google Cloud, add Supabase's callback URL to it, then enable the Google provider in Supabase.
 6. `npm run dev`
+7. Apply `supabase/schema.sql` for profile photos as well as the app tables. It creates the public `avatars` Storage bucket and owner-only upload/delete policies.
 ## Deploy
 Import the repository into Vercel, add the `VITE_` variables, deploy. Then add the live URL in step 4.
 
